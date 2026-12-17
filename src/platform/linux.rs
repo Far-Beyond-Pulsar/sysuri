@@ -39,6 +39,27 @@ pub fn register(scheme: &UriScheme) -> Result<()> {
 }
 
 #[cfg(target_os = "linux")]
+fn escape_exec_path(path: &str) -> String {
+    // Desktop entries unescape string values before parsing Exec arguments.
+    let mut escaped = String::with_capacity(path.len());
+    for ch in path.chars() {
+        match ch {
+            '\\' => escaped.push_str(r"\\\\"),
+            '"' | '$' | '`' => {
+                escaped.push_str(r"\\");
+                escaped.push(ch);
+            }
+            '%' => escaped.push_str("%%"),
+            '\n' => escaped.push_str(r"\n"),
+            '\r' => escaped.push_str(r"\r"),
+            '\t' => escaped.push_str(r"\t"),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
+}
+
+#[cfg(target_os = "linux")]
 fn create_desktop_file(scheme: &UriScheme) -> Result<PathBuf> {
     let home = std::env::var("HOME")
         .map_err(|e| Error::platform(format!("Failed to get HOME: {}", e)))?;
@@ -67,7 +88,7 @@ Version=1.0
 Type=Application
 Name={name}
 Comment={description}
-Exec={executable} %u
+Exec="{executable}" %u
 Icon={icon}
 Terminal=false
 Categories=Network;
@@ -75,7 +96,7 @@ MimeType=x-scheme-handler/{scheme};
 "#,
         name = scheme.scheme,
         description = scheme.description,
-        executable = executable_str,
+        executable = escape_exec_path(executable_str),
         icon = icon_str,
         scheme = scheme.scheme,
     );
